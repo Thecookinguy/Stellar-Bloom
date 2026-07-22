@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fullscreen Unified Array</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000000;
+            overflow: hidden; /* Prevents scrollbars */
+            user-select: none;
+        }
+
+        canvas {
+            display: block;
+            background-color: #000;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="ledMatrix"></canvas>
+
+    <script>
+        const canvas = document.getElementById('ledMatrix');
+        const ctx = canvas.getContext('2d');
+
+        // Layout settings
+        const ledSize = 4;
+        const ledGap = 2; 
+        
+        let leds = [];
+        let frame = 0;
+        let gridCols = 0;
+        let gridRows = 0;
+        
+        // Mode tracking
+        let currentMode = 0;
+        let autoRandomMode = false;
+        const TOTAL_MODES = 5;
+
+        // Initializes the grid based on the current window size
+        function initGrid() {
+            leds = [];
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            // Calculate how many LEDs fit perfectly on the screen
+            gridCols = Math.floor(canvas.width / (ledSize + ledGap));
+            gridRows = Math.floor(canvas.height / (ledSize + ledGap));
+
+            // Center the grid
+            const offsetX = (canvas.width - (gridCols * (ledSize + ledGap))) / 2;
+            const offsetY = (canvas.height - (gridRows * (ledSize + ledGap))) / 2;
+
+            for (let c = 0; c < gridCols; c++) {
+                for (let r = 0; r < gridRows; r++) {
+                    leds.push({
+                        col: c,
+                        row: r,
+                        x: offsetX + c * (ledSize + ledGap),
+                        y: offsetY + r * (ledSize + ledGap),
+                        light: 0,
+                        targetLight: 0,
+                        isWhite: false,
+                        decay: Math.random() * 0.1 + 0.05
+                    });
+                }
+            }
+        }
+
+        // Handle window resizing (only triggered on actual browser resizes now)
+        window.addEventListener('resize', initGrid);
+
+        // Keyboard Controls
+        window.addEventListener('keydown', (e) => {
+            // Let the browser handle standard shortcuts (like Ctrl+R, F12, etc.)
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            
+            // Prevent letters from triggering "Quick Find" or scrolling
+            e.preventDefault();
+
+            if (e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1') {
+                currentMode = 0;
+                autoRandomMode = false;
+            } else if (e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2') {
+                currentMode = 1;
+                autoRandomMode = false;
+            } else if (e.key === '3' || e.code === 'Digit3' || e.code === 'Numpad3') {
+                currentMode = 2;
+                autoRandomMode = false;
+            } else if (e.key === '4' || e.code === 'Digit4' || e.code === 'Numpad4') {
+                currentMode = 3;
+                autoRandomMode = false;
+            } else if (e.key === '5' || e.code === 'Digit5' || e.code === 'Numpad5') {
+                currentMode = 4;
+                autoRandomMode = false;
+            } else if (e.key === '6' || e.code === 'Digit6' || e.code === 'Numpad6') {
+                // Instantly force a new random mode and restart the timer
+                autoRandomMode = true;
+                let nextMode;
+                do {
+                    nextMode = Math.floor(Math.random() * TOTAL_MODES);
+                } while (nextMode === currentMode);
+                currentMode = nextMode;
+                frame = 0; 
+            }
+        });
+
+        function animate() {
+            // Darken background with a slight fade to create motion trails
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            frame++;
+            
+            // Auto-Random cycle every ~6.5 seconds (400 frames)
+            if (autoRandomMode && frame % 400 === 0) {
+                let nextMode;
+                do {
+                    nextMode = Math.floor(Math.random() * TOTAL_MODES);
+                } while (nextMode === currentMode);
+                currentMode = nextMode;
+            }
+
+            // Calculate moving center points for Mode 5 (Neural Interference)
+            let cx1 = gridCols / 2 + Math.sin(frame * 0.02) * (gridCols / 4);
+            let cy1 = gridRows / 2 + Math.cos(frame * 0.015) * (gridRows / 4);
+            let cx2 = gridCols / 2 + Math.cos(frame * 0.01) * (gridCols / 4);
+            let cy2 = gridRows / 2 + Math.sin(frame * 0.025) * (gridRows / 4);
+
+            for (let i = 0; i < leds.length; i++) {
+                let led = leds[i];
+
+                // MODE 1 (Key 1): Compute Load (Rapid random blue and white flashing)
+                if (currentMode === 0) {
+                    led.decay = Math.random() * 0.1 + 0.05; 
+                    if (Math.random() < 0.015) {
+                        const isFlash = Math.random() > 0.8;
+                        led.targetLight = isFlash ? 100 : 50;
+                        led.isWhite = isFlash;
+                    } else if (Math.random() < 0.06) {
+                        led.targetLight = 0;
+                    }
+                } 
+                // MODE 2 (Key 2): Data Sync (Sweeping blue and white scanlines)
+                else if (currentMode === 1) {
+                    led.decay = 0.15;
+                    let wave = Math.sin(led.col * 0.1 - (frame * 0.1));
+                    
+                    if (wave > 0.95) {
+                        led.targetLight = 100;
+                        led.isWhite = true;
+                    } else if (wave > 0.6) {
+                        led.targetLight = 50;
+                        led.isWhite = false;
+                    } else {
+                        led.targetLight = 0;
+                    }
+                }
+                // MODE 3 (Key 3): Idle State (Slow, dark breathing blue)
+                else if (currentMode === 2) {
+                    led.decay = 0.05; 
+                    let breath = (Math.sin(frame * 0.02 + led.row * 0.05 + led.col * 0.05) + 1) / 2;
+                    led.targetLight = breath * 35;
+                    led.isWhite = false;
+                }
+                // MODE 4 (Key 4): Data Cascade (Vertical digital rain)
+                else if (currentMode === 3) {
+                    led.decay = 0.2;
+                    let colSpeed = 0.1 + ((led.col * 74.3) % 1) * 0.15;
+                    let colOffset = (led.col * 31.7) % gridRows;
+                    let dropPos = (frame * colSpeed + colOffset) % gridRows;
+                    
+                    let dist = dropPos - led.row;
+                    if (dist < 0) dist += gridRows; 
+
+                    if (dist >= 0 && dist < 1.5) {
+                        led.targetLight = 100;
+                        led.isWhite = true;
+                    } else if (dist >= 1.5 && dist < 10) {
+                        led.targetLight = 60 - (dist * 4);
+                        led.isWhite = false;
+                    } else {
+                        led.targetLight = 0;
+                    }
+                }
+                // MODE 5 (Key 5): Neural Interference (Intersecting sonar ripples)
+                else if (currentMode === 4) {
+                    led.decay = 0.1;
+                    
+                    let dist1 = Math.sqrt(Math.pow(led.col - cx1, 2) + Math.pow(led.row - cy1, 2));
+                    let dist2 = Math.sqrt(Math.pow(led.col - cx2, 2) + Math.pow(led.row - cy2, 2));
+                    
+                    let wave = (Math.sin(dist1 * 0.25 - frame * 0.06) + Math.sin(dist2 * 0.25 - frame * 0.06)) / 2;
+                    
+                    if (wave > 0.8) {
+                        led.targetLight = 100; 
+                        led.isWhite = true;
+                    } else if (wave > 0.4) {
+                        led.targetLight = 45; 
+                        led.isWhite = false;
+                    } else {
+                        led.targetLight = 0;
+                    }
+                }
+
+                // Smoothly ease current brightness toward target
+                led.light += (led.targetLight - led.light) * led.decay;
+
+                // Render if slightly visible
+                if (led.light > 1) {
+                    if (led.isWhite) {
+                        ctx.fillStyle = `hsl(210, 10%, ${led.light}%)`; 
+                    } else {
+                        ctx.fillStyle = `hsl(210, 100%, ${led.light}%)`; 
+                    }
+                    
+                    if (led.light > 40) {
+                        ctx.shadowBlur = led.isWhite ? 12 : 8;
+                        ctx.shadowColor = led.isWhite ? `hsl(210, 20%, 100%)` : `hsl(210, 100%, 50%)`;
+                    } else {
+                        ctx.shadowBlur = 0;
+                    }
+
+                    ctx.fillRect(led.x, led.y, ledSize, ledSize);
+                }
+            }
+
+            ctx.shadowBlur = 0; 
+            requestAnimationFrame(animate);
+        }
+
+        // Initial setup
+        initGrid();
+        
+        // Start in random auto mode by default
+        autoRandomMode = true;
+        currentMode = Math.floor(Math.random() * TOTAL_MODES);
+        
+        animate();
+    </script>
+</body>
+</html>
